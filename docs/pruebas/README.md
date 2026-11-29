@@ -93,3 +93,65 @@ También, se implementó y probó la recuperación del último estado desde REST
 ### Evidencia
 
 Se realizaron pruebas manuales mediante Swagger y la interfaz web, además de dos pruebas automatizadas con `unittest`.
+
+
+
+
+## Despliegue con Docker Compose
+
+### Requisitos
+
+- Git.
+- Docker.
+- Docker Compose.
+
+### Iniciar el sistema
+
+Desde la raíz del repositorio:
+
+```bash
+docker compose up --build -d
+```
+
+### Acceso al sistema
+
+- Interfaz web: http://localhost:8080
+- Estado de la API REST: http://localhost:8080/api/health
+
+### Consultar el estado de los servicios
+
+```bash
+docker compose ps
+```
+
+### Consultar los logs
+
+```bash
+docker compose logs -f
+```
+
+### Detener el sistema
+
+```bash
+docker compose down
+```
+
+### Configuración
+
+Las variables de entorno disponibles se encuentran documentadas en `.env.example`. Docker Compose dispone de valores predeterminados que permiten iniciar el despliegue sin configuración manual adicional.
+
+### Arquitectura del despliegue
+
+- Dos réplicas de la API REST.
+- Un servicio de caja TCP.
+- Un servicio de cocina XML-RPC.
+- Un servicio de notificaciones WebSocket.
+- Nginx como proxy inverso y único punto de entrada.
+- Red backend privada y red frontend.
+- Healthchecks y políticas de reinicio automático.
+
+### Estado actual
+
+La dockerización inicial está implementada y se han realizado pruebas de integración, escalabilidad, aislamiento de redes y tolerancia a fallos.
+
+Actualmente los pedidos se almacenan en memoria. La integración de PostgreSQL y la persistencia compartida entre las réplicas REST están pendientes.

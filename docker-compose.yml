@@ -1,0 +1,119 @@
+services:
+
+  caja:
+    build:
+      context: .
+      dockerfile: caja_facturacion/Dockerfile
+    environment:
+      TCP_HOST: "0.0.0.0"
+      TCP_PORT: "${TCP_PORT:-9001}"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import os,socket; socket.create_connection(('127.0.0.1', int(os.environ['TCP_PORT'])), timeout=2).close()"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+      start_period: 5s
+    restart: unless-stopped
+    networks:
+      - backend
+
+  cocina:
+    build:
+      context: .
+      dockerfile: cocina/Dockerfile
+    environment:
+      RPC_HOST: "0.0.0.0"
+      RPC_PORT: "${RPC_PORT:-9002}"
+      RPC_SEGUNDOS: "${RPC_SEGUNDOS:-2}"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import os,socket; socket.create_connection(('127.0.0.1', int(os.environ['RPC_PORT'])), timeout=2).close()"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+      start_period: 5s
+    restart: unless-stopped
+    networks:
+      - backend
+
+  notificaciones:
+    build:
+      context: .
+      dockerfile: notificaciones/Dockerfile
+    environment:
+      WS_PORT: "${WS_PORT:-9003}"
+      API_REST_URL: "http://api:${API_PORT:-8000}"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import os,socket; socket.create_connection(('127.0.0.1', int(os.environ['WS_PORT'])), timeout=2).close()"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+      start_period: 5s
+    restart: unless-stopped
+    networks:
+      - backend
+
+  api:
+    deploy:
+      replicas: ${API_REPLICAS:-2}
+    build:
+      context: .
+      dockerfile: api/Dockerfile
+    environment:
+      API_PORT: "${API_PORT:-8000}"
+      TCP_HOST: "${TCP_HOST:-caja}"
+      TCP_PORT: "${TCP_PORT:-9001}"
+      RPC_URL: "http://${RPC_HOST:-cocina}:${RPC_PORT:-9002}"
+      NOTIFICACIONES_WS_URL: "ws://${WS_HOST:-notificaciones}:${WS_PORT:-9003}/ws/interno/notificaciones"
+      TCP_TIMEOUT_SECONDS: "${TCP_TIMEOUT_SECONDS:-3}"
+      RPC_TIMEOUT_SECONDS: "${RPC_TIMEOUT_SECONDS:-15}"
+      NOTIFICACIONES_WS_TIMEOUT_SECONDS: "${NOTIFICACIONES_WS_TIMEOUT_SECONDS:-3}"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import os,urllib.request; urllib.request.urlopen('http://127.0.0.1:'+os.environ['API_PORT']+'/health', timeout=2)"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+      start_period: 5s
+    depends_on:
+      caja:
+        condition: service_healthy
+      cocina:
+        condition: service_healthy
+      notificaciones:
+        condition: service_healthy
+    restart: unless-stopped
+    networks:
+      - backend
+
+  web:
+    build:
+      context: .
+      dockerfile: web/Dockerfile
+    environment:
+      API_PORT: "${API_PORT:-8000}"
+      WS_HOST: "${WS_HOST:-notificaciones}"
+      WS_PORT: "${WS_PORT:-9003}"
+    ports:
+      - "${WEB_PORT:-8080}:8080"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+      start_period: 5s
+    depends_on:
+      api:
+        condition: service_healthy
+      notificaciones:
+        condition: service_healthy
+    restart: unless-stopped
+    networks:
+      - frontend
+      - backend
+
+networks:
+  frontend:
+    driver: bridge
+
+  backend:
+    driver: bridge
+    internal: true

@@ -4,7 +4,7 @@ from urllib.error import HTTPError, URLError
 import json
 import logging
 from uuid import UUID
-
+import os
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 
 app = FastAPI(title="Servicio de Notificaciones WebSocket")
@@ -19,7 +19,7 @@ pedidos = {}
 
 
 # Dirección de la API REST
-API_REST_URL = "http://127.0.0.1:8000"
+API_REST_URL = os.getenv("API_REST_URL", "http://127.0.0.1:8000")
 
 # Mensajes compatibles con los estados de REST
 MENSAJES_ESTADO = {

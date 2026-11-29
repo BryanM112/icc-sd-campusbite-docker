@@ -1,6 +1,6 @@
+const API_URL = "/api";
 
-const API_URL = "http://127.0.0.1:8000";
-const WS_URL = "ws://127.0.0.1:9003";
+const WS_URL = `${window.location.protocol === "https:" ? "wss:" : "ws:"}//${window.location.host}`;
 
 // 1. Precios de los productos
 const PRECIO_CAFE = 1.50;

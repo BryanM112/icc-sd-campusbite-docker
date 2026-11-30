@@ -3,3 +3,4 @@ uvicorn[standard]
 pytest
 httpx
 websockets
+psycopg[binary]==3.2.9

@@ -20,6 +20,7 @@ from fastapi import (
 from fastapi.responses import JSONResponse
 
 from .almacen import (
+    inicializar_base_datos,
     crear_pedido,
     obtener_pedido,
     ProductoNoEncontrado,
@@ -47,6 +48,12 @@ app = FastAPI(
     ),
     version="0.2.0"
 )
+
+
+@app.on_event("startup")
+def preparar_almacenamiento():
+    # Compose espera a que PostgreSQL esté saludable antes de iniciar API.
+    inicializar_base_datos()
 
 # Permitir solicitudes desde la interfaz web local
 app.add_middleware(

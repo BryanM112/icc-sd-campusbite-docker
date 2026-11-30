@@ -8,6 +8,7 @@ Administra el catálogo, los pedidos y las claves de idempotencia.
 
 import hashlib
 import json
+import os
 from datetime import date, datetime, timezone
 from decimal import Decimal
 from threading import RLock
@@ -49,6 +50,40 @@ _idempotencia: dict[str, tuple[str, UUID]] = {}
 
 # Protege las operaciones cuando llegan solicitudes simultáneas.
 _bloqueo = RLock()
+
+DATABASE_URL = os.getenv("DATABASE_URL")
+DB_HOST = os.getenv("DB_HOST")
+
+
+def _connect():
+    import psycopg
+    if DATABASE_URL:
+        return psycopg.connect(DATABASE_URL)
+    return psycopg.connect(
+        host=DB_HOST, port=os.getenv("DB_PORT", "5432"),
+        dbname=os.getenv("DB_NAME", "campusbite"),
+        user=os.getenv("DB_USER", "campusbite"),
+        password=os.getenv("DB_PASSWORD", "campusbite_dev_only"),
+    )
+
+
+def inicializar_base_datos() -> None:
+    """Crea la tabla de pedidos al iniciar la API cuando hay PostgreSQL configurado."""
+    if not DATABASE_URL and not DB_HOST:
+        return
+    with _connect() as conexion:
+        conexion.execute("""
+            CREATE TABLE IF NOT EXISTS pedidos (
+                pedido_id UUID PRIMARY KEY,
+                idempotency_key VARCHAR(128) NOT NULL UNIQUE,
+                fingerprint CHAR(64) NOT NULL,
+                pedido JSONB NOT NULL
+            )
+        """)
+
+
+def _pedido_desde_json(datos: dict) -> PedidoRespuesta:
+    return PedidoRespuesta.model_validate(datos)
 
 
 # 3. Excepciones propias del almacenamiento
@@ -190,6 +225,38 @@ def crear_pedido(
 
     huella = _calcular_huella(solicitud)
 
+    if DATABASE_URL or DB_HOST:
+        import psycopg
+        from psycopg.types.json import Jsonb
+        items, total = _construir_items(solicitud)
+        ahora = datetime.now(timezone.utc)
+        pedido = PedidoRespuesta(
+            pedido_id=uuid4(), estudiante_id=solicitud.estudiante_id,
+            estado=EstadoPedido.RECIBIDO, items=items, total=total,
+            moneda="USD", observaciones=solicitud.observaciones,
+            creado_en=ahora, actualizado_en=ahora,
+        )
+        with _connect() as conexion:
+            cursor = conexion.execute(
+                "INSERT INTO pedidos (pedido_id,idempotency_key,fingerprint,pedido) "
+                "VALUES (%s,%s,%s,%s) ON CONFLICT (idempotency_key) DO NOTHING "
+                "RETURNING pedido",
+                (pedido.pedido_id, clave_idempotencia, huella,
+                 Jsonb(pedido.model_dump(mode="json"))),
+            )
+            fila = cursor.fetchone()
+            if fila:
+                return _pedido_desde_json(fila[0]), True
+            fila = conexion.execute(
+                "SELECT fingerprint,pedido FROM pedidos WHERE idempotency_key=%s",
+                (clave_idempotencia,),
+            ).fetchone()
+            if fila[0] != huella:
+                raise ClaveIdempotenciaEnConflicto(
+                    "La clave de idempotencia ya fue utilizada con datos diferentes."
+                )
+            return _pedido_desde_json(fila[1]), False
+
     with _bloqueo:
 
         # Comprobar si ya existe esta clave.
@@ -249,6 +316,14 @@ def obtener_pedido(pedido_id: UUID) -> PedidoRespuesta | None:
     Retorna None si no existe.
     """
 
+    if DATABASE_URL or DB_HOST:
+        import psycopg
+        with _connect() as conexion:
+            fila = conexion.execute(
+                "SELECT pedido FROM pedidos WHERE pedido_id=%s", (pedido_id,)
+            ).fetchone()
+        return _pedido_desde_json(fila[0]) if fila else None
+
     with _bloqueo:
 
         pedido = _pedidos.get(pedido_id)
@@ -274,6 +349,34 @@ def actualizar_estado(
     Si se intenta repetir el estado actual, devuelve el
     pedido sin modificarlo.
     """
+
+    if DATABASE_URL or DB_HOST:
+        import psycopg
+        from psycopg.types.json import Jsonb
+        with _connect() as conexion:
+            fila = conexion.execute(
+                "SELECT pedido FROM pedidos WHERE pedido_id=%s FOR UPDATE",
+                (pedido_id,),
+            ).fetchone()
+            if not fila:
+                return None
+            pedido = _pedido_desde_json(fila[0])
+            if pedido.estado == nuevo_estado:
+                return pedido
+            permitidos = TRANSICIONES_PERMITIDAS.get(pedido.estado, set())
+            if nuevo_estado not in permitidos:
+                raise TransicionEstadoInvalida(
+                    f"No se puede cambiar el pedido de {pedido.estado.value} a {nuevo_estado.value}."
+                )
+            actualizado = pedido.model_copy(update={
+                "estado": nuevo_estado,
+                "actualizado_en": datetime.now(timezone.utc),
+            })
+            conexion.execute(
+                "UPDATE pedidos SET pedido=%s WHERE pedido_id=%s",
+                (Jsonb(actualizado.model_dump(mode="json")), pedido_id),
+            )
+            return actualizado
 
     with _bloqueo:
 
@@ -320,6 +423,12 @@ def listar_pedidos() -> list[PedidoRespuesta]:
     Devuelve una copia de todos los pedidos registrados.
     """
 
+    if DATABASE_URL or DB_HOST:
+        import psycopg
+        with _connect() as conexion:
+            filas = conexion.execute("SELECT pedido FROM pedidos").fetchall()
+        return [_pedido_desde_json(fila[0]) for fila in filas]
+
     with _bloqueo:
 
         return [
@@ -342,6 +451,24 @@ def obtener_estadisticas(
     Los filtros desde y hasta se aplican sobre la fecha
     de creación del pedido.
     """
+
+    if DATABASE_URL or DB_HOST:
+        pedidos_db = listar_pedidos()
+        pedidos_filtrados = [p for p in pedidos_db
+            if (desde is None or p.creado_en.date() >= desde)
+            and (hasta is None or p.creado_en.date() <= hasta)]
+        estados = {e.value: 0 for e in EstadoPedido}
+        for pedido in pedidos_filtrados:
+            estados[pedido.estado.value] += 1
+        confirmados = {EstadoPedido.VENTA_CONFIRMADA, EstadoPedido.EN_PREPARACION,
+            EstadoPedido.LISTO, EstadoPedido.ERROR_COCINA}
+        ventas = [p for p in pedidos_filtrados if p.estado in confirmados]
+        return ReporteVentas(
+            desde=desde, hasta=hasta, total_pedidos=len(pedidos_filtrados),
+            pedidos_por_estado=estados, ventas_confirmadas=len(ventas),
+            ingresos_totales=sum((p.total for p in ventas), Decimal("0.00")),
+            moneda="USD",
+        )
 
     # Estados que indican que la venta fue confirmada.
     # ERROR_COCINA se incluye porque la venta ya fue

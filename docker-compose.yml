@@ -1,5 +1,23 @@
 services:
 
+  db:
+    image: postgres:17.6-alpine
+    environment:
+      POSTGRES_DB: "${POSTGRES_DB:-campusbite}"
+      POSTGRES_USER: "${POSTGRES_USER:-campusbite}"
+      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:-campusbite_dev_only}"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 5s
+    restart: unless-stopped
+    networks:
+      - backend
+
   caja:
     build:
       context: .
@@ -67,6 +85,11 @@ services:
       TCP_TIMEOUT_SECONDS: "${TCP_TIMEOUT_SECONDS:-3}"
       RPC_TIMEOUT_SECONDS: "${RPC_TIMEOUT_SECONDS:-15}"
       NOTIFICACIONES_WS_TIMEOUT_SECONDS: "${NOTIFICACIONES_WS_TIMEOUT_SECONDS:-3}"
+      DB_HOST: db
+      DB_PORT: 5432
+      DB_NAME: "${POSTGRES_DB:-campusbite}"
+      DB_USER: "${POSTGRES_USER:-campusbite}"
+      DB_PASSWORD: "${POSTGRES_PASSWORD:-campusbite_dev_only}"
     healthcheck:
       test: ["CMD", "python", "-c", "import os,urllib.request; urllib.request.urlopen('http://127.0.0.1:'+os.environ['API_PORT']+'/health', timeout=2)"]
       interval: 10s
@@ -79,6 +102,8 @@ services:
       cocina:
         condition: service_healthy
       notificaciones:
+        condition: service_healthy
+      db:
         condition: service_healthy
     restart: unless-stopped
     networks:
@@ -117,3 +142,6 @@ networks:
   backend:
     driver: bridge
     internal: true
+
+volumes:
+  postgres_data:

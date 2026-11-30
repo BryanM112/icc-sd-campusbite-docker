@@ -12,12 +12,9 @@ Esta carpeta contiene la documentación de la arquitectura del Sistema Distribui
 | `rpc-cocina.md` | Contrato y uso del servicio XML-RPC de cocina. |
 | `tcp-caja.md` | Protocolo y ejecución del módulo TCP de caja.|
 | `websocket-notificaciones.md`| Funcionamiento, integración, recuperación y pruebas del servicio de notificaciones WebSocket. |
+| `despliegue.md` | Contenedores, redes, volumen y puertos del despliegue Docker Compose. |
 
 
 ## Estado
 
-La documentación del módulo REST corresponde a su implementación inicial.
-
-Los contratos de comunicación y las direcciones de los servicios continúan sujetos a revisión y coordinación entre los integrantes.
-
-La arquitectura completa se actualizará conforme se integren los demás mecanismos de comunicación.
+Los documentos por mecanismo describen la aplicación distribuida; `despliegue.md` describe su topología de contenedores. Revisen los ADR propuestos y completen las evidencias en equipo antes de la defensa.

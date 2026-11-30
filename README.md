@@ -1,101 +1,55 @@
-# Cafetería distribuida
+# CampusBite
 
-Práctica de Sistemas Distribuidos para gestionar pedidos de una cafetería universitaria. La API registra los pedidos y coordina caja, cocina y las notificaciones.
+Sistema distribuido de pedidos de cafetería. La web entra por Nginx, que enruta REST a dos o más réplicas de FastAPI y WebSockets al servicio de notificaciones. La API coordina caja TCP y cocina XML-RPC; PostgreSQL conserva pedidos e idempotencia.
 
-## Componentes
+## Requisitos
 
-- `api/`: API REST con FastAPI.
-- `cocina/`: servidor de preparación por XML-RPC.
-- `caja_facturacion/`: caja y comprobantes simulados por sockets TCP.
-- `notificaciones/`: servicio WebSocket para comunicar cambios de estado.
-- `web/`: interfaz web para crear y consultar pedidos.
+- Docker Desktop actualizado con Docker Compose v2.
+- Git.
 
-Los datos se guardan en memoria. Al reiniciar los servicios, los registros se pierden.
+## Arranque
 
-## Equipo
+Desde la raíz del clon, ejecuta un único comando:
 
-- Mateo: REST (`feature/rest-pedidos`).
-- Sebastián: cocina/RPC (`feature/rpc-cocina`).
-- Josué: caja/TCP (`branchJosue`).
-- Bryan: WebSockets e interfaz (`feature/websocket-notificaciones`).
-
-## Estado
-
-Los módulos REST, XML-RPC, TCP, WebSocket y la interfaz web están incorporados al repositorio. Las instrucciones siguientes permiten iniciar los servicios localmente para probar el recorrido de un pedido.
-
-## Preparar el entorno en Windows
-
-Desde la raíz del repositorio, crea y activa el entorno virtual e instala las dependencias:
-
-```powershell
-py -m venv .venv
-.venv\Scripts\Activate.ps1
-python -m pip install -r requirements.txt
+```bash
+docker compose up --build -d
 ```
 
-Si PowerShell bloquea la activación, permite la ejecución solo para la terminal actual y vuelve a activar el entorno:
+Compose usa valores locales de demostración si no existe `.env`. Para personalizar puertos, réplicas o credenciales, copia `.env.example` a `.env` y edítalo antes del arranque. `.env` está excluido de Git.
 
-```powershell
-Set-ExecutionPolicy -Scope Process -ExecutionPolicy RemoteSigned
-.venv\Scripts\Activate.ps1
+Abre <http://localhost:8080>. Es el único puerto publicado; API, PostgreSQL, caja, cocina y notificaciones permanecen en la red interna. Las rutas `/api/...` y `/ws/pedidos/...` pasan por Nginx.
+
+## Operación
+
+```bash
+docker compose ps
+docker compose logs -f
+docker compose down
 ```
 
-## Iniciar el sistema completo
+`docker compose down` conserva el volumen `postgres_data`; los pedidos permanecen después de volver a levantar. Para borrar expresamente los datos de demostración: `docker compose down -v`.
 
-Cada componente debe ejecutarse en una terminal distinta. Abre cinco terminales en la raíz del repositorio y activa `.venv` en cada una con:
+Escalar la API (Compose recrea el servicio con el número solicitado):
 
-```powershell
-.venv\Scripts\Activate.ps1
+```bash
+docker compose up -d --scale api=3
 ```
 
-**Terminal 1 - API REST** (puerto 8000):
+## Arquitectura y validación
 
-```powershell
-python -m uvicorn api.main:app --reload
-```
+- [Diagrama de despliegue](docs/arquitectura/despliegue.md)
+- [ADR de despliegue](docs/adr/README.md)
+- [Evidencias y procedimiento de validación](docs/pruebas/dockerizacion/README.md)
+- [Bitácora de uso de IA](docs/bitacora_ia.md)
 
-La documentación de la API estará en `http://127.0.0.1:8000/docs`.
+Cada servicio propio tiene Dockerfile, imagen base con versión fija, usuario no root y `.dockerignore`. Las réplicas REST comparten PostgreSQL. La disponibilidad de las conexiones se expresa con healthchecks, `depends_on: condition: service_healthy` y `restart: unless-stopped`.
 
-**Terminal 2 - Cocina XML-RPC** (puerto 9002):
+La solución conserva una limitación del diseño de la práctica: el procesamiento en segundo plano de FastAPI y los registros/idempotencia de caja, cocina y eventos WebSocket siguen siendo locales a cada proceso. PostgreSQL persiste el estado del pedido, pero no convierte los mecanismos de comunicación en una cola durable. Revisar el ADR de escalabilidad y las evidencias antes de una defensa.
 
-```powershell
-python -m cocina.servidor_rpc --puerto 9002 --segundos 2
-```
+## Pruebas locales
 
-**Terminal 3 - Caja TCP** (puerto 9001):
-
-```powershell
-python -m caja_facturacion.servidor_tcp
-```
-
-**Terminal 4 - Notificaciones WebSocket** (puerto 9003):
-
-```powershell
-python -m uvicorn notificaciones.main:app --reload --port 9003
-```
-
-**Terminal 5 - Interfaz web** (puerto 3000):
-
-```powershell
-python -m http.server 3000 --directory web
-```
-
-Abre `http://localhost:3000` en el navegador. La API permite solicitudes de la interfaz en ese puerto. Completa los datos del estudiante, selecciona al menos un producto y pulsa el botón para crear el pedido. La página mostrará su identificador y estado; las notificaciones aparecerán cuando cambie el estado.
-
-Para detener cada servicio, vuelve a su terminal y pulsa `Ctrl+C`.
-
-## Pruebas
-
-Con el entorno virtual activo, ejecuta toda la suite:
-
-```powershell
+```bash
 python -m pytest pruebas/ -v
 ```
 
-Para ejecutar solamente las pruebas de caja TCP:
-
-```powershell
-python -m pytest pruebas/test_caja_tcp.py -v
-```
-
-Los resultados deben registrarse después de ejecutar las pruebas en el entorno local.
+Las pruebas de módulo pueden ejecutarse sin Docker y usan el almacenamiento en memoria si `DATABASE_URL` no está definido. El despliegue Compose configura PostgreSQL automáticamente.

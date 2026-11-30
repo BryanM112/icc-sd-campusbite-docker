@@ -16,6 +16,8 @@ Este documento registra las consultas y el trabajo realizado con apoyo de herram
 
 
 
+
+
 ## Consideraciones sobre el uso de IA
 
 - Apoyo de desarrollo: Usamos la IA para aclarar dudas, preparar código y documentación. Cada integrante debe revisar lo que afecta a su módulo antes de integrarlo.

@@ -150,8 +150,6 @@ Las variables de entorno disponibles se encuentran documentadas en `.env.example
 - Red backend privada y red frontend.
 - Healthchecks y políticas de reinicio automático.
 
-### Estado actual
+### Estado de esta entrega
 
-La dockerización inicial está implementada y se han realizado pruebas de integración, escalabilidad, aislamiento de redes y tolerancia a fallos.
-
-Actualmente los pedidos se almacenan en memoria. La integración de PostgreSQL y la persistencia compartida entre las réplicas REST están pendientes.
+Se añadió integración de PostgreSQL y persistencia compartida. Las capturas anteriores de dockerización se produjeron con almacenamiento en memoria y no validan el despliegue actualizado. Revisar [procedimiento y estado actual](dockerizacion/README.md); se deben volver a ejecutar escenarios con Docker Desktop activo y guardar resultados observados.

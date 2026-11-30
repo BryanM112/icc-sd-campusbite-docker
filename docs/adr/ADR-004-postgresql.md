@@ -1,6 +1,6 @@
 # ADR-004: Persistencia compartida de pedidos en PostgreSQL
 
-**Estado:** Propuesto para revisión del equipo.  
+**Estado:** Aceptado  
 **Participantes:** equipo CampusBite.  
 **Fecha:** 29/11/2026.
 

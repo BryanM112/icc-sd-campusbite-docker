@@ -1,6 +1,6 @@
 # ADR-005: Proxy como único ingreso y redes privadas
 
-**Estado:** Propuesto para revisión del equipo.  
+**Estado:** Aceptado 
 **Participantes:** equipo CampusBite.  
 **Fecha:** 29/11/2026.
 

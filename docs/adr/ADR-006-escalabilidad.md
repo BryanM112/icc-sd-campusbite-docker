@@ -1,6 +1,6 @@
 # ADR-006: Escalabilidad según el estado de cada mecanismo
 
-**Estado:** Propuesto para revisión del equipo.  
+**Estado:** Aceptado 
 **Participantes:** equipo CampusBite.  
 **Fecha:** 29/11/2026.
 

@@ -17,6 +17,22 @@ Este documento registra las consultas y el trabajo realizado con apoyo de herram
 
 
 
+## Registro de intervenciones — Práctica de Dockerización
+
+| Fecha | Integrante | Herramienta | Consulta realizada | Respuesta recibida | Decisión y resultado | Archivos afectados |
+|---|---|---|---|---|---|---|
+| 2026-11-28 | Bryan | ChatGPT | Configuración de Docker Compose, Nginx, redes y healthchecks. | Utilizar redes privadas, variables de entorno y un proxy inverso como único punto de entrada. | Se comprobó la comunicación entre los cuatro mecanismos y el aislamiento de los servicios internos. | `docker-compose.yml`, `.env.example`, `web/nginx.conf`, `web/app.js`. |
+| 2026-11-28 | Bryan | ChatGPT | Escalabilidad de REST y almacenamiento en memoria. | Levantar dos réplicas y consultar repetidamente el mismo pedido. | Se obtuvieron 10 respuestas HTTP 200 y 10 respuestas HTTP 404, justificando la necesidad de una base de datos compartida. | `docker-compose.yml`, evidencias de escalabilidad. |
+| 2026-11-28 | Bryan | ChatGPT | Pruebas de tolerancia a fallos y recuperación automática. | Se propuso utilizar `kill -9 1`, posteriormente `docker kill` y finalmente una señal SIGTERM desde el contenedor. | Las dos primeras recomendaciones no funcionaron como se esperaba. Con SIGTERM se comprobó el reinicio automático. También se verificó el comportamiento ante la caída y recuperación de caja TCP. | Evidencias de tolerancia a fallos. |
+| 2026-11-30 | Bryan | ChatGPT | Validación final del sistema con PostgreSQL. | Comprobar persistencia, consultas entre réplicas, aislamiento y recuperación automática. | Se verificaron siete contenedores saludables, diez consultas exitosas, conservación de pedidos después de eliminar los contenedores y reinicio automático de REST. | Evidencias finales y documentación de pruebas. |
+
+### Limitaciones del uso de IA
+
+Las recomendaciones iniciales para comprobar el reinicio automático no produjeron los resultados esperados. El procedimiento fue corregido y validado experimentalmente.
+
+Las propuestas de la IA fueron revisadas y comprobadas mediante pruebas locales antes de incorporarlas al proyecto. Las decisiones arquitectónicas son responsabilidad del equipo.
+
+
 
 ## Consideraciones sobre el uso de IA
 
